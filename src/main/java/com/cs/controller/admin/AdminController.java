@@ -8,15 +8,19 @@
  */
 package com.cs.controller.admin;
 
-import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
-import ltd.newbee.mall.common.ServiceResultEnum;
-import ltd.newbee.mall.entity.AdminUser;
-import ltd.newbee.mall.service.AdminUserService;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.cs.common.HttpStatusEnum;
+import com.cs.common.Result;
+import com.cs.entity.AdminUser;
+import com.cs.service.AdminUserService;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpSession;
 
 /**
  * @author 13
@@ -24,107 +28,69 @@ import org.springframework.web.bind.annotation.*;
  * @email 2449207463@qq.com
  * @link https://github.com/newbee-ltd
  */
-@Controller
+@RestController
 @RequestMapping("/admin")
 public class AdminController {
 
     @Resource
     private AdminUserService adminUserService;
 
-    @GetMapping({"/login"})
-    public String login() {
-        return "admin/login";
-    }
-
-    @GetMapping({"", "/", "/index", "/index.html"})
-    public String index(HttpServletRequest request) {
-        request.setAttribute("path", "index");
-        return "admin/index";
-    }
 
     @PostMapping(value = "/login")
-    public String login(@RequestParam("userName") String userName,
-                        @RequestParam("password") String password,
-                        @RequestParam("verifyCode") String verifyCode,
-                        HttpSession session) {
+    public Result<String> login(@RequestParam("userName") String userName,
+                                @RequestParam("password") String password,
+                                @RequestParam("verifyCode") String verifyCode,
+                                HttpSession session) {
         if (StringUtils.isEmpty(verifyCode)) {
-            session.setAttribute("errorMsg", "验证码不能为空");
-            return "admin/login";
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), "验证码为空");
         }
         if (StringUtils.isEmpty(userName) || StringUtils.isEmpty(password)) {
-            session.setAttribute("errorMsg", "用户名或密码不能为空");
-            return "admin/login";
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), "用户名或密码不能为空");
         }
-        String kaptchaCode = session.getAttribute("verifyCode") + "";
-        if (!StringUtils.equalsIgnoreCase(kaptchaCode, verifyCode)) {
-            session.setAttribute("errorMsg", "验证码错误");
-            return "admin/login";
+        Object obj = session.getAttribute("captcha");
+        String kaptchaCode = obj == null ? null : obj.toString();
+        if (kaptchaCode==null || !StringUtils.equalsIgnoreCase(kaptchaCode, verifyCode)) {
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), "验证码错误");
         }
-        AdminUser adminUser = adminUserService.login(userName, password);
+        session.removeAttribute("captcha");
+        LambdaQueryWrapper<AdminUser> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(AdminUser::getLoginUserName, userName).eq(AdminUser::getLoginPassword, password);
+        AdminUser adminUser = adminUserService.getOne(queryWrapper);
         if (adminUser != null) {
-            session.setAttribute("loginUser", adminUser.getNickName());
             session.setAttribute("loginUserId", adminUser.getAdminUserId());
-            // session过期时间设置为7200秒 即两小时
             // session.setMaxInactiveInterval(60 * 60 * 2);
-            return "redirect:/admin/index";
+            return Result.success("登录成功",null);
         } else {
-            session.setAttribute("errorMsg", "登录失败");
-            return "admin/login";
+            return Result.fail(HttpStatusEnum.PERMISSION_DENIED.getCode(), "用户名或密码错误");
         }
-    }
-
-    @GetMapping("/profile")
-    public String profile(HttpServletRequest request) {
-        Integer loginUserId = (int) request.getSession().getAttribute("loginUserId");
-        AdminUser adminUser = adminUserService.getUserDetailById(loginUserId);
-        if (adminUser == null) {
-            return "admin/login";
-        }
-        request.setAttribute("path", "profile");
-        request.setAttribute("loginUserName", adminUser.getLoginUserName());
-        request.setAttribute("nickName", adminUser.getNickName());
-        return "admin/profile";
     }
 
     @PostMapping("/profile/password")
-    @ResponseBody
-    public String passwordUpdate(HttpServletRequest request, @RequestParam("originalPassword") String originalPassword,
-                                 @RequestParam("newPassword") String newPassword) {
-        if (StringUtils.isEmpty(originalPassword) || StringUtils.isEmpty(newPassword)) {
-            return "参数不能为空";
+    public Result<String> passwordUpdate(@RequestParam("originalPassword") String oldPassword,
+                                 @RequestParam("newPassword") String newPassword, HttpSession session) {
+        if (StringUtils.isEmpty(oldPassword) || StringUtils.isEmpty(newPassword)) {
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(),"参数不能为空");
         }
-        Integer loginUserId = (int) request.getSession().getAttribute("loginUserId");
-        if (adminUserService.updatePassword(loginUserId, originalPassword, newPassword)) {
-            // 修改成功后清空session中的数据，前端控制跳转至登录页
-            request.getSession().removeAttribute("loginUserId");
-            request.getSession().removeAttribute("loginUser");
-            request.getSession().removeAttribute("errorMsg");
-            return ServiceResultEnum.SUCCESS.getResult();
-        } else {
-            return "修改失败";
+        if (oldPassword.equals(newPassword)) {
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(),"新旧密码不能相同");
         }
+        Integer loginUserId = (Integer) session.getAttribute("loginUserId");
+        LambdaUpdateWrapper<AdminUser> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(AdminUser::getAdminUserId, loginUserId)
+                .set(AdminUser::getLoginPassword, newPassword);
+        adminUserService.update(null, updateWrapper) ;
+        // 修改成功后清空session中的数据，前端控制跳转至登录页
+        session.removeAttribute("loginUserId");
+        return Result.success("修改密码成功",null);
+
     }
 
-    @PostMapping("/profile/name")
-    @ResponseBody
-    public String nameUpdate(HttpServletRequest request, @RequestParam("loginUserName") String loginUserName,
-                             @RequestParam("nickName") String nickName) {
-        if (StringUtils.isEmpty(loginUserName) || StringUtils.isEmpty(nickName)) {
-            return "参数不能为空";
-        }
-        Integer loginUserId = (int) request.getSession().getAttribute("loginUserId");
-        if (adminUserService.updateName(loginUserId, loginUserName, nickName)) {
-            return ServiceResultEnum.SUCCESS.getResult();
-        } else {
-            return "修改失败";
-        }
-    }
 
     @GetMapping("/logout")
-    public String logout(HttpServletRequest request) {
-        request.getSession().removeAttribute("loginUserId");
-        request.getSession().removeAttribute("loginUser");
-        request.getSession().removeAttribute("errorMsg");
-        return "admin/login";
+    public Result<String> logout(HttpSession session) {
+        if (session != null) {
+            session.invalidate();   // 彻底销毁会话
+        }
+        return Result.success("logout success",null);
     }
 }

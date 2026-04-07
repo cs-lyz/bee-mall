@@ -8,66 +8,42 @@
  */
 package com.cs.controller.admin;
 
-import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import ltd.newbee.mall.service.NewBeeMallUserService;
-import ltd.newbee.mall.util.PageQueryUtil;
-import ltd.newbee.mall.util.Result;
-import ltd.newbee.mall.util.ResultGenerator;
+
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.cs.common.HttpStatusEnum;
+import com.cs.common.Result;
+import com.cs.entity.MallUser;
+import com.cs.service.MallUserService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import java.util.List;
 
-/**
- * @author 13
- * @qq交流群 791509631
- * @email 2449207463@qq.com
- * @link https://github.com/newbee-ltd
- */
-@Controller
+@RestController
 @RequestMapping("/admin")
 public class NewBeeMallUserController {
 
     @Resource
-    private NewBeeMallUserService newBeeMallUserService;
-
-    @GetMapping("/users")
-    public String usersPage(HttpServletRequest request) {
-        request.setAttribute("path", "users");
-        return "admin/newbee_mall_user";
-    }
-
-    /**
-     * 列表
-     */
-    @RequestMapping(value = "/users/list", method = RequestMethod.GET)
-    @ResponseBody
-    public Result list(@RequestParam Map<String, Object> params) {
-        if (StringUtils.isEmpty((CharSequence) params.get("page")) || StringUtils.isEmpty((CharSequence) params.get("limit"))) {
-            return ResultGenerator.genFailResult("参数异常！");
-        }
-        PageQueryUtil pageUtil = new PageQueryUtil(params);
-        return ResultGenerator.genSuccessResult(newBeeMallUserService.getNewBeeMallUsersPage(pageUtil));
-    }
+    private MallUserService mallUserService;
 
     /**
      * 用户禁用与解除禁用(0-未锁定 1-已锁定)
      */
     @RequestMapping(value = "/users/lock/{lockStatus}", method = RequestMethod.POST)
     @ResponseBody
-    public Result delete(@RequestBody Integer[] ids, @PathVariable int lockStatus) {
-        if (ids.length < 1) {
-            return ResultGenerator.genFailResult("参数异常！");
+    public Result<String> delete(@RequestBody List<Integer> ids, @PathVariable int lockStatus) {
+        if (ids.isEmpty()) {
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(),  HttpStatusEnum.PARAM_ERROR.getMessage());
         }
         if (lockStatus != 0 && lockStatus != 1) {
-            return ResultGenerator.genFailResult("操作非法！");
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(),  HttpStatusEnum.PARAM_ERROR.getMessage());
         }
-        if (newBeeMallUserService.lockUsers(ids, lockStatus)) {
-            return ResultGenerator.genSuccessResult();
-        } else {
-            return ResultGenerator.genFailResult("禁用失败");
-        }
+        LambdaUpdateWrapper<MallUser> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.in(MallUser::getUserId,ids).set(MallUser::getLockedFlag, lockStatus);
+        mallUserService.update(wrapper);
+        return Result.success("更改状态成功",null);
     }
 }

@@ -8,21 +8,22 @@
  */
 package com.cs.controller.admin;
 
-import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import ltd.newbee.mall.common.NewBeeMallCategoryLevelEnum;
-import ltd.newbee.mall.common.ServiceResultEnum;
-import ltd.newbee.mall.entity.GoodsCategory;
-import ltd.newbee.mall.exception.NewBeeMallException;
-import ltd.newbee.mall.service.NewBeeMallCategoryService;
-import ltd.newbee.mall.util.PageQueryUtil;
-import ltd.newbee.mall.util.Result;
-import ltd.newbee.mall.util.ResultGenerator;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cs.common.HttpStatusEnum;
+import com.cs.common.Result;
+import com.cs.entity.GoodsCategory;
+
+import com.cs.entity.Seckill;
+import com.cs.service.GoodsCategoryService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.*;
 
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
 import java.util.*;
 
 /**
@@ -31,70 +32,67 @@ import java.util.*;
  * @email 2449207463@qq.com
  * @link https://github.com/newbee-ltd
  */
-@Controller
+@RestController
 @RequestMapping("/admin")
 public class NewBeeMallGoodsCategoryController {
 
     @Resource
-    private NewBeeMallCategoryService newBeeMallCategoryService;
+    private GoodsCategoryService  goodsCategoryService;
 
-    @GetMapping("/categories")
-    public String categoriesPage(HttpServletRequest request, @RequestParam("categoryLevel") Byte categoryLevel, @RequestParam("parentId") Long parentId, @RequestParam("backParentId") Long backParentId) {
-        if (categoryLevel == null || categoryLevel < 1 || categoryLevel > 3) {
-            NewBeeMallException.fail("参数异常");
-        }
-        request.setAttribute("path", "newbee_mall_category");
-        request.setAttribute("parentId", parentId);
-        request.setAttribute("backParentId", backParentId);
-        request.setAttribute("categoryLevel", categoryLevel);
-        return "admin/newbee_mall_category";
-    }
+
 
     /**
      * 列表
      */
     @RequestMapping(value = "/categories/list", method = RequestMethod.GET)
     @ResponseBody
-    public Result list(@RequestParam Map<String, Object> params) {
-        if (StringUtils.isEmpty((CharSequence) params.get("page")) || StringUtils.isEmpty((CharSequence) params.get("limit")) || StringUtils.isEmpty((CharSequence) params.get("categoryLevel")) || StringUtils.isEmpty((CharSequence) params.get("parentId"))) {
-            return ResultGenerator.genFailResult("参数异常！");
+    public Result<Page<GoodsCategory>> list(@RequestParam Map<String, Object> params) {
+        if (StringUtils.isEmpty((CharSequence) params.get("page")) ||
+                StringUtils.isEmpty((CharSequence) params.get("limit")) ||
+                StringUtils.isEmpty((CharSequence) params.get("categoryLevel")) ||
+                StringUtils.isEmpty((CharSequence) params.get("parentId"))) {
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), HttpStatusEnum.PARAM_ERROR.getMessage());
         }
-        PageQueryUtil pageUtil = new PageQueryUtil(params);
-        return ResultGenerator.genSuccessResult(newBeeMallCategoryService.getCategorisPage(pageUtil));
+
+        Page<GoodsCategory> page = new Page<>((Integer) params.get("page"), (Integer) params.get("limit"));
+        LambdaQueryWrapper<GoodsCategory> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(GoodsCategory::getParentId, params.get("parentId"))
+                .eq(GoodsCategory::getCategoryLevel, params.get("categoryLevel"));
+        Page<GoodsCategory> page1 = goodsCategoryService.page(page, queryWrapper);
+        return Result.success("查询成功",page1);
     }
 
     /**
      * 列表
      */
     @RequestMapping(value = "/categories/listForSelect", method = RequestMethod.GET)
-    @ResponseBody
-    public Result listForSelect(@RequestParam("categoryId") Long categoryId) {
-        if (categoryId == null || categoryId < 1) {
-            return ResultGenerator.genFailResult("缺少参数！");
+    public Result<List<GoodsCategory>> listForSelect(@RequestParam("categoryId") Long categoryId) {
+        GoodsCategory goodsCategory=goodsCategoryService.getById(categoryId);
+        if(goodsCategory==null || goodsCategory.getCategoryLevel()==3){//三级分类是商品了
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), HttpStatusEnum.PARAM_ERROR.getMessage());
         }
-        GoodsCategory category = newBeeMallCategoryService.getGoodsCategoryById(categoryId);
-        //既不是一级分类也不是二级分类则为不返回数据
-        if (category == null || category.getCategoryLevel() == NewBeeMallCategoryLevelEnum.LEVEL_THREE.getLevel()) {
-            return ResultGenerator.genFailResult("参数异常！");
+        List<GoodsCategory> goodsCategoryList=null;
+        LambdaQueryWrapper<GoodsCategory> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(GoodsCategory::getParentId, categoryId);
+        if(goodsCategory.getCategoryLevel()==2){
+            //查询下面的所有三级分类  查谁的parentId是categoryId
+
+            goodsCategoryList=goodsCategoryService.list(queryWrapper);
+            return Result.success("查询子分类成功",goodsCategoryList);
         }
-        Map categoryResult = new HashMap(4);
-        if (category.getCategoryLevel() == NewBeeMallCategoryLevelEnum.LEVEL_ONE.getLevel()) {
-            //如果是一级分类则返回当前一级分类下的所有二级分类，以及二级分类列表中第一条数据下的所有三级分类列表
-            //查询一级分类列表中第一个实体的所有二级分类
-            List<GoodsCategory> secondLevelCategories = newBeeMallCategoryService.selectByLevelAndParentIdsAndNumber(Collections.singletonList(categoryId), NewBeeMallCategoryLevelEnum.LEVEL_TWO.getLevel());
-            if (!CollectionUtils.isEmpty(secondLevelCategories)) {
-                //查询二级分类列表中第一个实体的所有三级分类
-                List<GoodsCategory> thirdLevelCategories = newBeeMallCategoryService.selectByLevelAndParentIdsAndNumber(Collections.singletonList(secondLevelCategories.get(0).getCategoryId()), NewBeeMallCategoryLevelEnum.LEVEL_THREE.getLevel());
-                categoryResult.put("secondLevelCategories", secondLevelCategories);
-                categoryResult.put("thirdLevelCategories", thirdLevelCategories);
+        else { //一级分类
+            //查询所有二级分类
+            goodsCategoryList=goodsCategoryService.list(queryWrapper);
+            //和第一个二级分类的所有三级分类
+            if (CollectionUtils.isEmpty(goodsCategoryList)) {
+                return Result.success("该一级分类下暂无二级分类", Collections.emptyList());
             }
+            GoodsCategory goodsCategory1= goodsCategoryList.get(0);
+            LambdaQueryWrapper<GoodsCategory> queryWrapper1 = new LambdaQueryWrapper<>();
+            queryWrapper1.eq(GoodsCategory::getParentId, goodsCategory1.getCategoryId());
+            goodsCategoryList.addAll(goodsCategoryService.list(queryWrapper1));
+            return Result.success("查询子分类成功",goodsCategoryList);
         }
-        if (category.getCategoryLevel() == NewBeeMallCategoryLevelEnum.LEVEL_TWO.getLevel()) {
-            //如果是二级分类则返回当前分类下的所有三级分类列表
-            List<GoodsCategory> thirdLevelCategories = newBeeMallCategoryService.selectByLevelAndParentIdsAndNumber(Collections.singletonList(categoryId), NewBeeMallCategoryLevelEnum.LEVEL_THREE.getLevel());
-            categoryResult.put("thirdLevelCategories", thirdLevelCategories);
-        }
-        return ResultGenerator.genSuccessResult(categoryResult);
     }
 
     /**
@@ -102,19 +100,15 @@ public class NewBeeMallGoodsCategoryController {
      */
     @RequestMapping(value = "/categories/save", method = RequestMethod.POST)
     @ResponseBody
-    public Result save(@RequestBody GoodsCategory goodsCategory) {
+    public Result<String> save(@RequestBody GoodsCategory goodsCategory) {
         if (Objects.isNull(goodsCategory.getCategoryLevel())
                 || StringUtils.isEmpty(goodsCategory.getCategoryName())
                 || Objects.isNull(goodsCategory.getParentId())
                 || Objects.isNull(goodsCategory.getCategoryRank())) {
-            return ResultGenerator.genFailResult("参数异常！");
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), HttpStatusEnum.PARAM_ERROR.getMessage());
         }
-        String result = newBeeMallCategoryService.saveCategory(goodsCategory);
-        if (ServiceResultEnum.SUCCESS.getResult().equals(result)) {
-            return ResultGenerator.genSuccessResult();
-        } else {
-            return ResultGenerator.genFailResult(result);
-        }
+        goodsCategoryService.save(goodsCategory);
+        return Result.success("新增成功",null);
     }
 
 
@@ -123,20 +117,16 @@ public class NewBeeMallGoodsCategoryController {
      */
     @RequestMapping(value = "/categories/update", method = RequestMethod.POST)
     @ResponseBody
-    public Result update(@RequestBody GoodsCategory goodsCategory) {
+    public Result<String> update(@RequestBody GoodsCategory goodsCategory) {
         if (Objects.isNull(goodsCategory.getCategoryId())
                 || Objects.isNull(goodsCategory.getCategoryLevel())
                 || StringUtils.isEmpty(goodsCategory.getCategoryName())
                 || Objects.isNull(goodsCategory.getParentId())
                 || Objects.isNull(goodsCategory.getCategoryRank())) {
-            return ResultGenerator.genFailResult("参数异常！");
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), HttpStatusEnum.PARAM_ERROR.getMessage());
         }
-        String result = newBeeMallCategoryService.updateGoodsCategory(goodsCategory);
-        if (ServiceResultEnum.SUCCESS.getResult().equals(result)) {
-            return ResultGenerator.genSuccessResult();
-        } else {
-            return ResultGenerator.genFailResult(result);
-        }
+        goodsCategoryService.updateById(goodsCategory);
+        return Result.success("更新成功",null);
     }
 
     /**
@@ -144,12 +134,12 @@ public class NewBeeMallGoodsCategoryController {
      */
     @GetMapping("/categories/info/{id}")
     @ResponseBody
-    public Result info(@PathVariable("id") Long id) {
-        GoodsCategory goodsCategory = newBeeMallCategoryService.getGoodsCategoryById(id);
+    public Result<GoodsCategory> info(@PathVariable("id") Long id) {
+        GoodsCategory goodsCategory = goodsCategoryService.getById(id);
         if (goodsCategory == null) {
-            return ResultGenerator.genFailResult("未查询到数据");
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), HttpStatusEnum.PARAM_ERROR.getMessage());
         }
-        return ResultGenerator.genSuccessResult(goodsCategory);
+        return Result.success("查询成功",goodsCategory);
     }
 
     /**
@@ -157,15 +147,12 @@ public class NewBeeMallGoodsCategoryController {
      */
     @RequestMapping(value = "/categories/delete", method = RequestMethod.POST)
     @ResponseBody
-    public Result delete(@RequestBody Integer[] ids) {
+    public Result<String> delete(@RequestBody Integer[] ids) {
         if (ids.length < 1) {
-            return ResultGenerator.genFailResult("参数异常！");
+            return Result.fail(HttpStatusEnum.PARAM_ERROR.getCode(), HttpStatusEnum.PARAM_ERROR.getMessage());
         }
-        if (newBeeMallCategoryService.deleteBatch(ids)) {
-            return ResultGenerator.genSuccessResult();
-        } else {
-            return ResultGenerator.genFailResult("删除失败");
-        }
+        goodsCategoryService.removeByIds(Arrays.asList(ids));
+        return Result.success("删除成功",null);
     }
 
 
