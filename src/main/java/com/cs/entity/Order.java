@@ -10,14 +10,16 @@ package com.cs.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 import java.util.Date;
 @Data
 @TableName("tb_newbee_mall_order")
+@Builder
 public class Order {
-    private Long orderId;
+    private Integer orderId;
 
     private String orderNo;
 

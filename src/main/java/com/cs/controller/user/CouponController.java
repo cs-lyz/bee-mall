@@ -8,6 +8,7 @@ import com.cs.entity.CouponRecord;
 import com.cs.mapper.CouponRecordMapper;
 import com.cs.service.CouponRecordService;
 import com.cs.service.CouponService;
+import com.cs.service.GoodsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,6 +24,8 @@ public class CouponController {
     private CouponRecordService couponRecordService;
     @Autowired
     private CouponService couponService;
+    @Autowired
+    private GoodsService goodsService;
     //查询用户已有的优惠券
     public Result<List<CouponRecord>> checkCouponHave(HttpSession session){
         Long userId = (Long)session.getAttribute("userId");
@@ -35,5 +38,16 @@ public class CouponController {
     public Result<List<Coupon>> checkCoupon(HttpSession session){
         Long userId = (Long)session.getAttribute("userId");
         return couponService.checkCouponAvail(userId);
+    }
+//    用户领取优惠券
+    public Result<String> getCoupon(HttpSession session,Integer couponId){
+        Long userId = (Long)session.getAttribute("userId");
+        return couponService.getCoupon(userId,couponId);
+    }
+
+//    查询商品可用优惠券  用户已有的券
+    public Result<List<Coupon>> checkCouponsUseful(HttpSession session,Integer goodsId){
+        Long userId = (Long)session.getAttribute("userId");
+        return couponService.checkCouponsUseful(userId,goodsId);
     }
 }

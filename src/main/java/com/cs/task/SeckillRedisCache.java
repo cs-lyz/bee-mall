@@ -15,7 +15,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
-
+//秒杀商品修改要删除Redis缓存
 @Component
 public class SeckillRedisCache {
     @Autowired
@@ -35,20 +35,20 @@ public class SeckillRedisCache {
         List<Seckill> seckills = seckillService.list(wrapper);
         for (Seckill seckill : seckills) {
             //看查出来的seckill在Redis里面缓存了没有
-            if(redisTemplate.hasKey(Constant.SECKILL_CACHE_VO_KEY + seckill.getSeckillId())) {
+            if(redisTemplate.hasKey(String.format(Constant.SECKILL_STOCK_NUM_KEY,seckill.getSeckillId()))) {
                 continue;
             }
             //ok,在Redis里没缓存，怎么办，存呗  存什么
             SeckillVO seckillVO = new SeckillVO();
             BeanUtils.copyProperties(seckill, seckillVO);
             Duration ttl = Duration.between(LocalDateTime.now(ZoneId.systemDefault()), seckill.getSeckillEnd());
-            redisTemplate.opsForValue().set(Constant.SECKILL_CACHE_VO_KEY + seckill.getSeckillId()
+            redisTemplate.opsForValue().set(String.format(Constant.SECKILL_VO_KEY,seckill.getSeckillId())
                     , seckillVO, ttl);
-            redisTemplate.opsForValue().set(Constant.SECKILL_CACHE_NUM_KEY + seckill.getSeckillId(), seckill.getSeckillNum(), ttl);
+            redisTemplate.opsForValue().set(String.format(Constant.SECKILL_STOCK_NUM_KEY,seckill.getSeckillId()), seckill.getSeckillNum(), ttl);
         }
     }
       public  void deleteCache(Long SeckillId){
-        redisTemplate.delete(Constant.SECKILL_CACHE_VO_KEY+SeckillId);
-        redisTemplate.delete(Constant.SECKILL_CACHE_NUM_KEY+SeckillId);
+        redisTemplate.delete(String.format(Constant.SECKILL_VO_KEY,SeckillId));
+        redisTemplate.delete(String.format(Constant.SECKILL_STOCK_NUM_KEY,SeckillId));
      }
 }

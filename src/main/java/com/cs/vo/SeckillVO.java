@@ -1,10 +1,12 @@
 package com.cs.vo;
 
+import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 
 @Data
+@Builder
 public class SeckillVO {
     private Long seckillId;
 

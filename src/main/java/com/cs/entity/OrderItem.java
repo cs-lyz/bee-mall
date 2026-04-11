@@ -9,6 +9,7 @@
 package com.cs.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -16,10 +17,11 @@ import java.util.Date;
 import java.util.StringJoiner;
 @Data
 @TableName("tb_newbee_mall_order_item")
+@Builder
 public class OrderItem {
-    private Long orderItemId;
+    private Integer orderItemId;
 
-    private Long orderId;
+    private String orderId;
 
     private Long seckillId;
 

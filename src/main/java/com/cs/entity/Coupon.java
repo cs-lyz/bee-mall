@@ -9,7 +9,7 @@ import java.util.Date;
 @Data
 @TableName("tb_newbee_mall_coupon")
 public class Coupon {
-    private Long couponId;
+    private Integer couponId;
 
     private String couponName;
 
@@ -31,13 +31,13 @@ public class Coupon {
 
     private String couponCode;
 
-    private LocalDate couponStartTime;
+    private LocalDateTime couponStartTime;
 
-    private LocalDate couponEndTime;
+    private LocalDateTime couponEndTime;
 
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;
 
-    private LocalDateTime isDeleted;
+    private Boolean isDeleted;
 }
